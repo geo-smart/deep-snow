@@ -424,7 +424,15 @@ def load_sentinel1_dataset(
         raise EmptyAcquisitionError(
             f"No Sentinel-1 RTC items found in requested window {date_window}."
         )
-    load_kwargs = {"chunks": {"x": 2048, "y": 2048}, "groupby": "sat:absolute_orbit"}
+    required_bands = ["vv", "vh"]
+    dual_pol_items = [item for item in items if all(band in item.assets for band in required_bands)]
+    if not dual_pol_items:
+        raise EmptyAcquisitionError(
+            f"None of {len(items)} Sentinel-1 RTC items have both VV and VH for window {date_window}."
+        )
+    if len(dual_pol_items) < len(items):
+        _log_detail(f"keeping {len(dual_pol_items)} of {len(items)} Sentinel-1 items with VV and VH")
+    load_kwargs = {"bands": required_bands, "chunks": {"x": 2048, "y": 2048}, "groupby": "sat:absolute_orbit"}
     if like is not None:
         load_kwargs["like"] = like
     else:
@@ -434,7 +442,7 @@ def load_sentinel1_dataset(
 
     with warnings.catch_warnings():
         warnings.filterwarnings("ignore", category=NotGeoreferencedWarning)
-        ds = odc.stac.load(items, **load_kwargs)
+        ds = odc.stac.load(dual_pol_items, **load_kwargs)
     if "time" not in ds.coords or len(ds.time) == 0:
         raise EmptyAcquisitionError(
             f"Sentinel-1 RTC load returned no acquisitions for requested window {date_window}."
@@ -457,7 +465,7 @@ def load_sentinel1_dataset(
             target_date=target_date,
             selection_strategy=selection_strategy,
         )
-        valid_pixel_fraction = _get_valid_pixel_fraction(ds, required_vars=["vv", "vh"])
+        valid_pixel_fraction = _get_valid_pixel_fraction(ds, required_vars=required_bands)
         _log_detail(f"selected acquisitions: {_format_time_summary(selected_times)}")
     if rename_map:
         ds = ds.rename(rename_map)

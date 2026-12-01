@@ -3,6 +3,7 @@ import tarfile
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 try:
@@ -51,6 +52,37 @@ class AcquisitionHelpersTests(unittest.TestCase):
             self.assertEqual(len(decompressed_paths), 1)
             self.assertEqual(decompressed_paths[0].name, gz_path.stem)
             self.assertEqual(decompressed_paths[0].read_bytes(), txt_payload)
+
+    def test_sentinel1_expands_vv_only_window_and_loads_only_dual_pol_items(self):
+        import pandas as pd
+        import xarray as xr
+
+        vv_only = SimpleNamespace(assets={"vv": object()})
+        dual_pol = SimpleNamespace(assets={"vv": object(), "vh": object()})
+        raster = xr.Dataset(
+            {"vv": ("time", [1.0]), "vh": ("time", [2.0])},
+            coords={"time": pd.to_datetime(["2024-03-20T14:00:00"])},
+        )
+        target = "20240320"
+
+        def load_window(days):
+            return acquisition.load_sentinel1_dataset(
+                None, None, acquisition.date_range(target, days), target_date=target
+            )
+
+        with patch.object(acquisition, "search_item_collection", side_effect=[[vv_only], [vv_only, dual_pol]]):
+            with patch.object(acquisition.odc.stac, "load", return_value=raster) as load:
+                ds, metadata = acquisition._load_with_buffer_expansion(
+                    stage_title="Sentinel-1 snow-on", load_fn=load_window,
+                    initial_buffer_period=6, max_buffer_expansions=1, buffer_expansion_step_days=2,
+                )
+
+        load.assert_called_once()
+        self.assertEqual(load.call_args.args[0], [dual_pol])
+        self.assertEqual(set(load.call_args.kwargs["bands"]), {"vv", "vh"})
+        self.assertEqual(metadata["attempted_buffer_period_days"], [6, 8])
+        self.assertEqual(metadata["valid_pixel_fraction"], 1.0)
+        self.assertEqual(ds["vh"].item(), 2.0)
 
     def test_select_acquisitions_composite_skips_unreadable_acquisition(self):
         class GoodCandidate:

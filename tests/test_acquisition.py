@@ -74,6 +74,7 @@ class AcquisitionHelpersTests(unittest.TestCase):
                                    {"sat:absolute_orbit": 42}, collection="sentinel-1-rtc")
             for band in ("vv", "vh"):
                 dual_pol.add_asset(band, pystac.Asset(path, media_type="image/tiff", roles=["data"]))
+            dual_pol.assets["vh"].roles = ["data", "overview"]
             unusable = dual_pol.clone()
             unusable.id = "unusable"
             unusable.assets["vh"].roles = ["thumbnail"]

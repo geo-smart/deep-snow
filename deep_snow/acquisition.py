@@ -425,6 +425,12 @@ def load_sentinel1_dataset(
             f"No Sentinel-1 RTC items found in requested window {date_window}."
         )
     required_bands = ["vv", "vh"]
+    # ODC skips RTC measurement rasters that also carry the STAC overview role.
+    for item in items:
+        for band in required_bands:
+            asset = item.assets.get(band)
+            if asset and asset.roles and "data" in asset.roles and "overview" in asset.roles:
+                asset.roles = [role for role in asset.roles if role != "overview"]
     # A STAC asset key alone does not guarantee that ODC recognizes a raster band.
     dual_pol_items = [
         item for item in items

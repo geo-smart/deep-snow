@@ -425,10 +425,15 @@ def load_sentinel1_dataset(
             f"No Sentinel-1 RTC items found in requested window {date_window}."
         )
     required_bands = ["vv", "vh"]
-    dual_pol_items = [item for item in items if all(band in item.assets for band in required_bands)]
+    # A STAC asset key alone does not guarantee that ODC recognizes a raster band.
+    dual_pol_items = [
+        item for item in items
+        if all(band in item.assets for band in required_bands)
+        and set(required_bands).issubset(odc.stac.extract_collection_metadata(item).all_bands)
+    ]
     if not dual_pol_items:
         raise EmptyAcquisitionError(
-            f"None of {len(items)} Sentinel-1 RTC items have both VV and VH for window {date_window}."
+            f"None of {len(items)} Sentinel-1 RTC items have both loadable VV and VH bands for window {date_window}."
         )
     if len(dual_pol_items) < len(items):
         _log_detail(f"keeping {len(dual_pol_items)} of {len(items)} Sentinel-1 items with VV and VH")
